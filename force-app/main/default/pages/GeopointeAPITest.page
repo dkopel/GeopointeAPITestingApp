@@ -1,0 +1,951 @@
+<apex:page controller="GeopointeAPIDetailController" showHeader="true" sidebar="false" standardStylesheets="true">
+    <apex:slds />
+    
+    <style>
+        /* Custom styles for neat debug log display */
+        .debug-log-container {
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 13px;
+            padding: 15px;
+            border-radius: 5px;
+            max-height: 400px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            margin: 10px 0;
+            scroll-behavior: smooth;
+        }
+        
+        .debug-log-entry {
+            margin: 5px 0;
+            padding: 5px;
+            border-left: 3px solid transparent;
+        }
+        
+        .debug-log-entry.INFO {
+            border-left-color: #4A90E2;
+        }
+        
+        .debug-log-entry.SUCCESS {
+            border-left-color: #7ED321;
+            color: #7ED321;
+        }
+        
+        .debug-log-entry.WARNING {
+            border-left-color: #F5A623;
+            color: #F5A623;
+        }
+        
+        .debug-log-entry.ERROR {
+            border-left-color: #D0021B;
+            color: #D0021B;
+        }
+        
+        .timestamp {
+            color: #808080;
+            font-size: 11px;
+        }
+        
+        .raw-data-container {
+            background-color: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 600px;
+            overflow: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        
+        .summary-container {
+            background-color: #e8f4f8;
+            border: 1px solid #b8e0e8;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            white-space: pre-wrap;
+        }
+        
+        .error-container {
+            background-color: #ffe6e6;
+            border: 1px solid #ffcccc;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            color: #cc0000;
+            white-space: pre-wrap;
+        }
+        
+        .parameter-section {
+            background-color: #f9f9f9;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        
+        .slds-scope .slds-card {
+            margin-bottom: 1rem;
+        }
+        
+        .method-description {
+            color: #54698d;
+            font-size: 14px;
+            margin: 20px 0 10px 0;
+            padding: 10px;
+            background-color: #f4f6f9;
+            border-radius: 5px;
+        }
+        
+        .method-description strong {
+            display: inline;
+            margin-right: 5px;
+        }
+        
+        .code-snippet-container {
+            background-color: #f8f8f8;
+            border: 1px solid #e0e0e0;
+            border-radius: 5px;
+            padding: 15px;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            overflow-x: auto;
+        }
+        
+        .code-snippet-container pre {
+            margin: 0;
+            color: #333;
+        }
+        
+        /* Spinner styles */
+        .slds-spinner_container {
+            position: relative;
+            display: inline-block;
+        }
+        
+        .slds-spinner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            z-index: 9050;
+            transform: translate(-50%, -50%);
+        }
+        
+        .slds-spinner_brand .slds-spinner__dot-a,
+        .slds-spinner_brand .slds-spinner__dot-b {
+            background-color: #1589ee;
+        }
+        
+        .slds-spinner__dot-a,
+        .slds-spinner__dot-b {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            opacity: 0.5;
+            animation: slds-spinner 1s linear infinite;
+        }
+        
+        .slds-spinner__dot-b {
+            animation-delay: 0.5s;
+        }
+        
+        @keyframes slds-spinner {
+            0% {
+                transform: scale(0);
+                opacity: 0.5;
+            }
+            100% {
+                transform: scale(1);
+                opacity: 0;
+            }
+        }
+        
+        .slds-spinner_medium {
+            width: 2rem;
+            height: 2rem;
+        }
+    </style>
+    
+    <div class="slds-scope">
+        <div class="slds-page-header">
+            <div class="slds-page-header__row">
+                <div class="slds-page-header__col-title">
+                    <div class="slds-media">
+                        <div class="slds-media__body">
+                            <div class="slds-page-header__name">
+                                <h1 class="slds-page-header__title slds-truncate">Geopointe API Test Console</h1>
+                            </div>
+                            <p class="slds-page-header__name-meta">Test and debug Geopointe managed package API methods</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <apex:form id="mainForm">
+            <!-- Method Selection Card -->
+            <div class="slds-card">
+                <div class="slds-card__header">
+                    <h2 class="slds-card__header-title">Select API Method</h2>
+                </div>
+                <div class="slds-card__body slds-card__body_inner">
+                    <div class="slds-form-element">
+                        <label class="slds-form-element__label" for="methodSelect">
+                            <abbr class="slds-required" title="required">* </abbr>API Method
+                        </label>
+                        <div class="slds-form-element__control">
+                            <apex:selectList value="{!selectedMethod}" size="1" id="methodSelect" styleClass="slds-select">
+                                <apex:selectOptions value="{!apiMethods}" />
+                                <apex:actionSupport event="onchange" rerender="parameterPanel,methodDescription,resultsPanel" action="{!clearResultsOnMethodChange}" />
+                            </apex:selectList>
+                        </div>
+                    </div>
+                    
+                    <apex:outputPanel id="methodDescription">
+                        <apex:outputPanel rendered="{!selectedMethod == 'dataSetDetail'}" styleClass="method-description">
+                            <strong>Dataset Detail:</strong> Retrieves detailed information about a specific Geopointe dataset including configuration, field mappings, and metadata.
+                        </apex:outputPanel>
+                        <apex:outputPanel rendered="{!selectedMethod == 'radialSearchDataSet'}" styleClass="method-description">
+                            <strong>Radial Search (Dataset):</strong> Performs a proximity search within a specific dataset, finding all records within a specified radius from a given record.
+                        </apex:outputPanel>
+                        <apex:outputPanel rendered="{!selectedMethod == 'radialSearchMapObject'}" styleClass="method-description">
+                            <strong>Radial Search (Map Object):</strong> Performs a proximity search on any mappable Salesforce object, with optional filtering criteria.
+                        </apex:outputPanel>
+                        <apex:outputPanel rendered="{!selectedMethod == 'getDataSetRecordById'}" styleClass="method-description">
+                            <strong>Get Dataset Record By ID:</strong> Retrieves a specific record from a dataset using its Salesforce record ID.
+                        </apex:outputPanel>
+                        <apex:outputPanel rendered="{!selectedMethod == 'dataSetQuery'}" styleClass="method-description">
+                            <strong>Dataset Query:</strong> Performs a geographic query on a dataset using latitude/longitude coordinates to find nearby records.
+                        </apex:outputPanel>
+                        <apex:outputPanel rendered="{!selectedMethod == 'assignmentPlan'}" styleClass="method-description">
+                            <strong>Assignment Plan:</strong> Executes a Geopointe Assignment Plan to automatically assign records to territories or users based on geographic criteria.
+                        </apex:outputPanel>
+                        <apex:outputPanel rendered="{!selectedMethod == 'routeOptimization'}" styleClass="method-description">
+                            <strong>Route Optimization:</strong> Optimizes the order of visits to multiple locations to minimize travel time or distance.
+                        </apex:outputPanel>
+                    </apex:outputPanel>
+                </div>
+            </div>
+            
+            <!-- Parameters Card -->
+            <apex:outputPanel id="parameterPanel">
+                <apex:outputPanel rendered="{!NOT(ISBLANK(selectedMethod))}" styleClass="slds-card">
+                    <div class="slds-card__header">
+                        <h2 class="slds-card__header-title">Parameters</h2>
+                    </div>
+                    <div class="slds-card__body slds-card__body_inner">
+                        <div class="parameter-section">
+                            <!-- Record limit parameter (only for methods that return multiple records) -->
+                            <apex:outputPanel rendered="{!OR(selectedMethod == 'radialSearchDataSet',
+                                                           selectedMethod == 'radialSearchMapObject',
+                                                           selectedMethod == 'dataSetQuery')}">
+                                <div class="slds-form-element">
+                                    <label class="slds-form-element__label">Record Limit</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!recordLimit}" styleClass="slds-input" />
+                                    </div>
+                                    <div class="slds-form-element__help">Maximum number of records to return (default: 10,000, max: 10,000)</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Common parameters -->
+                            <apex:outputPanel rendered="{!OR(selectedMethod == 'dataSetDetail', 
+                                                           selectedMethod == 'radialSearchDataSet',
+                                                           selectedMethod == 'getDataSetRecordById',
+                                                           selectedMethod == 'dataSetQuery')}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Dataset Identifier
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!dataSetId}" styleClass="slds-input" required="true" />
+                                    </div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Record ID parameter -->
+                            <apex:outputPanel rendered="{!OR(selectedMethod == 'radialSearchDataSet',
+                                                           selectedMethod == 'radialSearchMapObject',
+                                                           selectedMethod == 'getDataSetRecordById')}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Record ID</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!recordId}" styleClass="slds-input" />
+                                    </div>
+                                    <div class="slds-form-element__help">Leave blank to use latitude/longitude instead</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Optional Lat/Long for radial searches when no record ID -->
+                            <apex:outputPanel rendered="{!OR(selectedMethod == 'radialSearchDataSet',
+                                                           selectedMethod == 'radialSearchMapObject')}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">OR use Latitude/Longitude</label>
+                                </div>
+                                <div class="slds-grid slds-gutters">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">Latitude</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!latitude}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">Longitude</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!longitude}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="slds-form-element__help">Required if Record ID is not provided</div>
+                            </apex:outputPanel>
+                            
+                            <!-- Object and Filter for Map Object search -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'radialSearchMapObject'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Object Name</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!objectName}" styleClass="slds-input" />
+                                    </div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Filter Criteria (optional)</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!filterCriteria}" styleClass="slds-input" />
+                                    </div>
+                                    <div class="slds-form-element__help">Example: Type='Customer' AND Status='Active'</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Coordinates for Dataset Query -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'dataSetQuery'}">
+                                <div class="slds-grid slds-gutters">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element slds-m-top_small">
+                                            <label class="slds-form-element__label">
+                                                <abbr class="slds-required" title="required">* </abbr>Latitude
+                                            </label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!latitude}" styleClass="slds-input" required="true" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element slds-m-top_small">
+                                            <label class="slds-form-element__label">
+                                                <abbr class="slds-required" title="required">* </abbr>Longitude
+                                            </label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!longitude}" styleClass="slds-input" required="true" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Radius and Units for search methods -->
+                            <apex:outputPanel rendered="{!OR(selectedMethod == 'radialSearchDataSet',
+                                                           selectedMethod == 'radialSearchMapObject',
+                                                           selectedMethod == 'dataSetQuery')}">
+                                <div class="slds-grid slds-gutters slds-m-top_small">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">Search Radius</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!searchRadius}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">Units</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:selectList value="{!searchUnits}" size="1" styleClass="slds-select">
+                                                    <apex:selectOptions value="{!unitsOptions}" />
+                                                </apex:selectList>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Geocode Record (Single) parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'geocodeRecord'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Record ID
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!geocodeRecordId}" styleClass="slds-input" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">ID of the record to geocode</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Geocode Records (Multiple) parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'geocodeRecords'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Record IDs
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputTextarea value="{!geocodeRecordIdsList}" styleClass="slds-textarea" rows="2" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">Comma-separated list of record IDs to geocode (max 200)</div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Map Object Name
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!mapObjectName}" styleClass="slds-input" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">API name of the map object (e.g., Account, Contact)</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Geocode Object (Batch) parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'geocodeObject'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Map Object Name
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!mapObjectName}" styleClass="slds-input" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">API name of the map object to batch geocode (e.g., Account, Contact)</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Check In parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'checkIn'}">
+                                <div class="slds-grid slds-gutters slds-m-top_small">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">
+                                                <abbr class="slds-required" title="required">* </abbr>Latitude
+                                            </label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!checkInLatitude}" styleClass="slds-input" required="true" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">
+                                                <abbr class="slds-required" title="required">* </abbr>Longitude
+                                            </label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!checkInLongitude}" styleClass="slds-input" required="true" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Note</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputTextarea value="{!checkInNote}" styleClass="slds-textarea" rows="2" />
+                                    </div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <apex:inputCheckbox value="{!checkInChatter}" />
+                                        <span class="slds-checkbox__label">Post to Chatter</span>
+                                    </label>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Record ID (WhatId)</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!checkInWhatId}" styleClass="slds-input" />
+                                    </div>
+                                    <div class="slds-form-element__help">Leave blank to check in against current user</div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Record Name (WhatText)</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!checkInWhatText}" styleClass="slds-input" />
+                                    </div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Check Out parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'checkOut'}">
+                                <div class="slds-grid slds-gutters slds-m-top_small">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">
+                                                <abbr class="slds-required" title="required">* </abbr>Latitude
+                                            </label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!checkInLatitude}" styleClass="slds-input" required="true" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">
+                                                <abbr class="slds-required" title="required">* </abbr>Longitude
+                                            </label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!checkInLongitude}" styleClass="slds-input" required="true" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Note</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputTextarea value="{!checkInNote}" styleClass="slds-textarea" rows="2" />
+                                    </div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <apex:inputCheckbox value="{!checkInChatter}" />
+                                        <span class="slds-checkbox__label">Post to Chatter</span>
+                                    </label>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Record ID (WhatId)</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!checkInWhatId}" styleClass="slds-input" />
+                                    </div>
+                                    <div class="slds-form-element__help">Leave blank to check out against current user</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Assignment Plan parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'assignmentPlan'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Record IDs
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputTextarea value="{!recordIdsList}" styleClass="slds-textarea" rows="2" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">Comma-separated list of record IDs to assign</div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Assignment Plan IDs
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputTextarea value="{!assignmentPlanIdsList}" styleClass="slds-textarea" rows="2" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">Comma-separated list of Assignment Plan IDs to use</div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Callback Class Name
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!callbackClassName}" styleClass="slds-input" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">Name of the Apex class that implements geopointe.APICallback interface</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Route Optimization parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'routeOptimization'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Record IDs to Optimize
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputTextarea value="{!recordIdsList}" styleClass="slds-textarea" rows="3" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">Comma-separated list of record IDs to include in the route</div>
+                                </div>
+                                <div class="slds-grid slds-gutters slds-m-top_small">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">Start Latitude (optional)</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!latitude}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">Start Longitude (optional)</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!longitude}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="slds-form-element__help slds-m-top_xxx-small">Leave empty to use the first record as the starting point</div>
+                            </apex:outputPanel>
+                            
+                            <!-- Get Data Sets parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'getDataSets'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <apex:inputCheckbox value="{!publicDataSets}" />
+                                        <span class="slds-checkbox__label">Public Data Sets Only</span>
+                                    </label>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">User IDs (optional)</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputTextarea value="{!userIdsList}" styleClass="slds-textarea" rows="2" />
+                                    </div>
+                                    <div class="slds-form-element__help">Comma-separated list of user IDs to filter data sets</div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Get Distance parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'getDistance'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Distance Type</label>
+                                    <div class="slds-form-element__help">Fill in EITHER two record IDs, OR lat/lng + record ID, OR two lat/lng pairs</div>
+                                </div>
+                                <div class="slds-grid slds-gutters slds-m-top_small">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">From Record ID</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!distanceFromRecordId}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">To Record ID</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!distanceToRecordId}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">OR</label>
+                                </div>
+                                <div class="slds-grid slds-gutters">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">From Latitude</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!distanceFromLat}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">From Longitude</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!distanceFromLng}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="slds-grid slds-gutters slds-m-top_small">
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">To Latitude</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!distanceToLat}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="slds-col">
+                                        <div class="slds-form-element">
+                                            <label class="slds-form-element__label">To Longitude</label>
+                                            <div class="slds-form-element__control">
+                                                <apex:inputText value="{!distanceToLng}" styleClass="slds-input" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">Units</label>
+                                    <div class="slds-form-element__control">
+                                        <apex:selectList value="{!searchUnits}" size="1" styleClass="slds-select">
+                                            <apex:selectOptions value="{!unitsOptions}" />
+                                        </apex:selectList>
+                                    </div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Go To Record Map parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'goToRecordMap'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Record ID
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!mapRecordId}" styleClass="slds-input" required="true" />
+                                    </div>
+                                    <div class="slds-form-element__help">ID of the record to view on map</div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <apex:inputCheckbox value="{!setRedirect}" />
+                                        <span class="slds-checkbox__label">Set Redirect (navigate immediately)</span>
+                                    </label>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Launch Analytics Data Set Batch Job parameters -->
+                            <apex:outputPanel rendered="{!selectedMethod == 'launchAnalyticsDataSetBatchJob'}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <abbr class="slds-required" title="required">* </abbr>Data Set Identifier
+                                    </label>
+                                    <div class="slds-form-element__control">
+                                        <apex:inputText value="{!dataSetId}" styleClass="slds-input" required="true" />
+                                    </div>
+                                </div>
+                                <div class="slds-form-element slds-m-top_small">
+                                    <label class="slds-form-element__label">
+                                        <apex:inputCheckbox value="{!orgWide}" />
+                                        <span class="slds-checkbox__label">Organization-wide (calculate for all users)</span>
+                                    </label>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- API Credits methods don't need parameters -->
+                            <apex:outputPanel rendered="{!OR(selectedMethod == 'getAPIDailyCreditsAvailable',
+                                                           selectedMethod == 'getAPIPaidCreditsAvailable',
+                                                           selectedMethod == 'getDMLSource',
+                                                           selectedMethod == 'initGeopointeDataForTests')}">
+                                <div class="slds-form-element slds-m-top_small">
+                                    <div class="slds-text-body_regular slds-text-color_weak">
+                                        This method does not require any parameters.
+                                    </div>
+                                </div>
+                            </apex:outputPanel>
+                            
+                            <!-- Execute Button -->
+                            <div class="slds-m-top_medium">
+                                <apex:commandButton value="Execute Test" 
+                                                  action="{!executeTest}" 
+                                                  rerender="resultsPanel,callbackProgress"
+                                                  styleClass="slds-button slds-button_brand"
+                                                  oncomplete="scrollDebugLogsToBottom();" />
+                                
+                                <!-- Test Callback Button (only for Assignment Plan) -->
+                                <apex:outputPanel rendered="{!selectedMethod == 'assignmentPlan'}">
+                                    <apex:commandButton value="Test Callback Directly" 
+                                                      action="{!testCallbackDirectly}" 
+                                                      rerender="resultsPanel,callbackProgress"
+                                                      styleClass="slds-button slds-button_neutral slds-m-left_x-small"
+                                                      oncomplete="scrollDebugLogsToBottom();" 
+                                                      title="Test the callback class directly without calling the API" />
+                                </apex:outputPanel>
+                            </div>
+                        </div>
+                    </div>
+                </apex:outputPanel>
+            </apex:outputPanel>
+            
+            <!-- Results Panel -->
+            <apex:outputPanel id="resultsPanel">
+                <apex:outputPanel rendered="{!OR(NOT(ISBLANK(rawResult)), NOT(ISBLANK(errorMessage)), debugLogs.size > 0)}">
+                    
+                    <!-- Debug Logs Card -->
+                    <div class="slds-card">
+                        <div class="slds-card__header">
+                            <h2 class="slds-card__header-title">Debug Logs</h2>
+                        </div>
+                        <div class="slds-card__body slds-card__body_inner">
+                            <div class="debug-log-container" id="debugLogContainer">
+                                <apex:repeat value="{!debugLogs}" var="log">
+                                    <div class="debug-log-entry {!log.level}">
+                                        <span class="timestamp">[{!log.timestamp}]</span> 
+                                        <strong>[{!log.level}]</strong> {!log.message}
+                                    </div>
+                                </apex:repeat>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Auto-scroll debug logs to bottom after rerender -->
+                    <script>
+                        // Function to scroll debug logs to bottom
+                        function scrollDebugLogsToBottom() {
+                            setTimeout(function() {
+                                var debugContainer = document.getElementById('debugLogContainer');
+                                if (debugContainer) {
+                                    debugContainer.scrollTop = debugContainer.scrollHeight;
+                                }
+                            }, 100); // Small delay to ensure content is rendered
+                        }
+                    </script>
+                    <apex:actionFunction name="scrollLogs" oncomplete="scrollDebugLogsToBottom();" reRender="none" />
+                    
+                    <!-- Callback Progress Display (for Assignment Plan) -->
+                    <apex:outputPanel id="callbackProgress" rendered="{!showCallbackProgress}">
+                        <div class="slds-card">
+                            <div class="slds-card__header">
+                                <h2 class="slds-card__header-title">Callback Status</h2>
+                            </div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <!-- Loading State -->
+                                <apex:outputPanel rendered="{!callbackStatus == 'running'}">
+                                    <div class="slds-align_absolute-center" style="min-height: 200px; flex-direction: column;">
+                                        <div class="slds-spinner_container" style="position: relative; width: 50px; height: 50px;">
+                                            <div role="status" class="slds-spinner slds-spinner_medium slds-spinner_brand">
+                                                <span class="slds-assistive-text">Loading</span>
+                                                <div class="slds-spinner__dot-a"></div>
+                                                <div class="slds-spinner__dot-b"></div>
+                                            </div>
+                                        </div>
+                                        <div class="slds-text-align_center slds-m-top_large">
+                                            <p class="slds-text-heading_medium">Running Assignment Job...</p>
+                                            <p class="slds-text-body_regular slds-m-top_small">Waiting for callback from Geopointe API</p>
+                                            <p class="slds-text-body_small slds-m-top_small slds-text-color_weak">This will update automatically when complete</p>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Auto-refresh to check status -->
+                                    <apex:actionPoller action="{!checkCallbackStatus}" 
+                                                     reRender="callbackProgress,resultsPanel" 
+                                                     interval="5" 
+                                                     rendered="{!callbackStatus == 'running'}"
+                                                     oncomplete="scrollDebugLogsToBottom();" />
+                                </apex:outputPanel>
+                                
+                                <!-- Completed State -->
+                                <apex:outputPanel rendered="{!callbackStatus == 'completed'}">
+                                    <div class="slds-box slds-theme_success slds-m-bottom_medium">
+                                        <p class="slds-text-heading_small">
+                                            <span class="slds-icon_container slds-icon-utility-success slds-m-right_x-small">
+                                                <svg class="slds-icon slds-icon_x-small" aria-hidden="true">
+                                                    <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="/assets/icons/utility-sprite/svg/symbols.svg#success"></use>
+                                                </svg>
+                                            </span>
+                                            Assignment Callback Completed Successfully!
+                                        </p>
+                                    </div>
+                                    
+                                    <apex:outputPanel rendered="{!NOT(ISBLANK(callbackResults))}">
+                                        <h3 class="slds-text-heading_small slds-m-bottom_small">Callback Results:</h3>
+                                        <div class="raw-data-container">
+                                            <apex:outputText value="{!callbackResults}" escape="false" />
+                                        </div>
+                                    </apex:outputPanel>
+                                </apex:outputPanel>
+                                
+                                <!-- Timeout State -->
+                                <apex:outputPanel rendered="{!callbackStatus == 'timeout'}">
+                                    <div class="slds-box slds-theme_warning slds-m-bottom_medium">
+                                        <p class="slds-text-heading_small">
+                                            <span class="slds-icon_container slds-icon-utility-warning slds-m-right_x-small">
+                                                <svg class="slds-icon slds-icon_x-small" aria-hidden="true">
+                                                    <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="/assets/icons/utility-sprite/svg/symbols.svg#warning"></use>
+                                                </svg>
+                                            </span>
+                                            Callback Monitoring Timeout
+                                        </p>
+                                    </div>
+                                    
+                                    <apex:outputPanel rendered="{!NOT(ISBLANK(callbackResults))}">
+                                        <div class="raw-data-container">
+                                            <apex:outputText value="{!callbackResults}" escape="false" />
+                                        </div>
+                                    </apex:outputPanel>
+                                </apex:outputPanel>
+                                
+                                <!-- Error State -->
+                                <apex:outputPanel rendered="{!callbackStatus == 'error'}">
+                                    <div class="slds-box slds-theme_error slds-m-bottom_medium">
+                                        <p class="slds-text-heading_small">
+                                            <span class="slds-icon_container slds-icon-utility-error slds-m-right_x-small">
+                                                <svg class="slds-icon slds-icon_x-small" aria-hidden="true">
+                                                    <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="/assets/icons/utility-sprite/svg/symbols.svg#error"></use>
+                                                </svg>
+                                            </span>
+                                            Callback Error
+                                        </p>
+                                    </div>
+                                    
+                                    <apex:outputPanel rendered="{!NOT(ISBLANK(callbackResults))}">
+                                        <div class="raw-data-container">
+                                            <apex:outputText value="{!callbackResults}" escape="false" />
+                                        </div>
+                                    </apex:outputPanel>
+                                </apex:outputPanel>
+                                
+                                <!-- Debug Info (always show when debugging) -->
+                                <apex:outputPanel rendered="{!callbackStatus != 'running'}">
+                                    <div class="slds-m-top_medium slds-text-body_small slds-text-color_weak">
+                                        <p>Status: {!callbackStatus}</p>
+                                        <p>Poll Count: {!callbackPollCount}</p>
+                                        <p>Session ID: {!callbackSessionId}</p>
+                                    </div>
+                                </apex:outputPanel>
+                            </div>
+                        </div>
+                    </apex:outputPanel>
+                    
+                    <!-- Error Display -->
+                    <apex:outputPanel rendered="{!NOT(ISBLANK(errorMessage))}">
+                        <div class="slds-card">
+                            <div class="slds-card__header">
+                                <h2 class="slds-card__header-title slds-text-color_error">Error Details</h2>
+                            </div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <div class="error-container">
+                                    <apex:outputText value="{!errorMessage}" escape="false" />
+                                </div>
+                            </div>
+                        </div>
+                    </apex:outputPanel>
+                    
+                    <!-- Summary Display -->
+                    <apex:outputPanel rendered="{!NOT(ISBLANK(summary))}">
+                        <div class="slds-card">
+                            <div class="slds-card__header">
+                                <h2 class="slds-card__header-title">Result Summary</h2>
+                            </div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <div class="summary-container">
+                                    <apex:outputText value="{!summary}" escape="false" />
+                                </div>
+                            </div>
+                        </div>
+                    </apex:outputPanel>
+                    
+                    <!-- Raw Data Display -->
+                    <apex:outputPanel rendered="{!NOT(ISBLANK(rawResult))}">
+                        <div class="slds-card">
+                            <div class="slds-card__header">
+                                <h2 class="slds-card__header-title">Raw JSON Response</h2>
+                            </div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <div class="raw-data-container">
+                                    <apex:outputText value="{!rawResult}" escape="false" />
+                                </div>
+                            </div>
+                        </div>
+                    </apex:outputPanel>
+                    
+                    <!-- Code Snippet Display -->
+                    <apex:outputPanel rendered="{!NOT(ISBLANK(codeSnippet))}">
+                        <div class="slds-card">
+                            <div class="slds-card__header">
+                                <h2 class="slds-card__header-title">Example Code</h2>
+                            </div>
+                            <div class="slds-card__body slds-card__body_inner">
+                                <div class="code-snippet-container">
+                                    <pre><apex:outputText value="{!codeSnippet}" escape="true" /></pre>
+                                </div>
+                            </div>
+                        </div>
+                    </apex:outputPanel>
+                    
+                </apex:outputPanel>
+            </apex:outputPanel>
+            
+        </apex:form>
+    </div>
+</apex:page>
